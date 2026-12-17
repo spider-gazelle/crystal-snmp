@@ -6,7 +6,8 @@ An SNMP library for Crystal — v1, v2c and v3, usable on both the manager and
 agent side.
 
 * SNMPv3 USM with MD5 / SHA-1 / SHA-2 authentication (RFC 7860) and
-  DES / AES-128/192/256 privacy, engine discovery, RFC 3414 time-window
+  DES / AES-128/192/256 privacy (Blumenthal `AES192` / `AES256` or Cisco-style
+  Reeder `AES192C` / `AES256C` key extension), engine discovery, RFC 3414 time-window
   enforcement and automatic resync on `usmStats` Reports
 * Get / GetNext / GetBulk / Set, single or multi-varbind, subtree walks
 * Typed SET values (`Counter32`, `Gauge32`, `TimeTicks`, `Counter64`,

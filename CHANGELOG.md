@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-17
+
+### Added
+- `PrivacyProtocol::AES192C` and `AES256C`: AES-192/256 privacy with the Reeder
+  localized-key extension (draft-reeder-snmpv3-usm-3desede-00) used by Cisco
+  IOS / IOS-XE when the authentication digest is shorter than the cipher key,
+  e.g. `auth sha priv aes 256`. `AES192` / `AES256` keep the Blumenthal extension.
+
 ## [1.0.1] - 2026-11-26
 
 ### Changed
@@ -64,6 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Message.from_io` is repaired; `V3::Message.new` takes a proper `ASN1::BER` argument.
 - `crystal tool format --check` and `bin/ameba` pass on current toolchains.
 
-[Unreleased]: https://github.com/spider-gazelle/crystal-snmp/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/spider-gazelle/crystal-snmp/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/spider-gazelle/crystal-snmp/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/spider-gazelle/crystal-snmp/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/spider-gazelle/crystal-snmp/releases/tag/v1.0.0

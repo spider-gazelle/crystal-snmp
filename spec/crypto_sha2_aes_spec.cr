@@ -78,6 +78,33 @@ describe "SNMP::V3::Security SHA-2 / AES-192-256" do
     end
   end
 
+  # Reeder (Cisco, Net-SNMP "AES-192-C" / "AES-256-C") localized-key extension.
+  # Vectors generated independently with pysnmp 7.1's AbstractAesReeder.
+  {
+    {AuthProtocol::SHA, PrivacyProtocol::AES192C, "f70ccca5dd8604fd02660f8d3a56acf5fd36504076bfd1b4"},
+    {AuthProtocol::SHA, PrivacyProtocol::AES256C, "f70ccca5dd8604fd02660f8d3a56acf5fd36504076bfd1b42aa898bedaffbf19"},
+    {AuthProtocol::MD5, PrivacyProtocol::AES192C, "369a9f73eab111b495a83ef4983f2d26c73c5f273c978f8f"},
+    {AuthProtocol::MD5, PrivacyProtocol::AES256C, "369a9f73eab111b495a83ef4983f2d26c73c5f273c978f8fb5a28f4fc4cb7586"},
+  }.each do |auth, privacy, extended_key|
+    it "matches the #{auth} / #{privacy} Reeder key-extension vector" do
+      sec = SNMP::V3::Security.new("user", engine_id, auth, auth_password: "maplesyrup",
+        priv_protocol: privacy, priv_password: "maplesyrup")
+      sec.priv_key.hexstring.should eq(extended_key)
+
+      pdu = ASN1::BER.new.set_string("payload", tag: ASN1::BER::UniversalTags::OctetString)
+      encrypted, salt = sec.encode(pdu, 100, 1)
+      sec.decode(encrypted, salt, 100, 1).get_string.should eq("payload")
+    end
+  end
+
+  it "derives the same AES-256 key for both extensions when the digest covers it" do
+    keys = {PrivacyProtocol::AES256, PrivacyProtocol::AES256C}.map do |privacy|
+      SNMP::V3::Security.new("user", engine_id, AuthProtocol::SHA256, auth_password: "maplesyrup",
+        priv_protocol: privacy, priv_password: "maplesyrup").priv_key[0, 32]
+    end
+    keys[0].should eq(keys[1])
+  end
+
   {"usr-sha224-aes" => AuthProtocol::SHA224, "usr-sha384-aes" => AuthProtocol::SHA384}.each do |username, auth|
     it "interoperates with Net-SNMP using #{auth} authentication and AES", tags: "e2e" do
       session = SNMP::V3::Session.new(username, "authkey1", "privkey1",

@@ -41,6 +41,14 @@ class SNMP::V3::Security
     AES # AES-128
     AES192
     AES256
+    # AES-192/256 with the Reeder localized-key extension that Cisco IOS / IOS-XE
+    # (and other vendors following it) use when the auth digest is shorter than
+    # the cipher key. Net-SNMP calls these AES-192-C / AES-256-C. The cipher is
+    # identical to `AES192` / `AES256`; only the key extension differs, so the
+    # two are interchangeable whenever the digest already covers the key (e.g.
+    # SHA-256 with AES-256).
+    AES192C
+    AES256C
   end
 
   getter engine_id : String
@@ -191,7 +199,13 @@ class SNMP::V3::Security
       key = localize_key(@priv_pass_key)
       needed = priv_key_length
       # extend a too-short localized key; never truncate (priv_key is the full key material)
-      @priv_key = key.size < needed ? extend_key(key, needed) : key
+      @priv_key = if key.size >= needed
+                    key
+                  elsif @priv_protocol.aes192_c? || @priv_protocol.aes256_c?
+                    extend_key_reeder(key, needed)
+                  else
+                    extend_key(key, needed)
+                  end
     end
     @priv_key
   end
@@ -199,16 +213,18 @@ class SNMP::V3::Security
   # Localized key length required by the privacy protocol.
   private def priv_key_length : Int32
     case @priv_protocol
-    in PrivacyProtocol::DES    then 16 # 8-byte key + 8-byte pre-IV
-    in PrivacyProtocol::AES    then 16
-    in PrivacyProtocol::AES192 then 24
-    in PrivacyProtocol::AES256 then 32
+    in PrivacyProtocol::DES     then 16 # 8-byte key + 8-byte pre-IV
+    in PrivacyProtocol::AES     then 16
+    in PrivacyProtocol::AES192  then 24
+    in PrivacyProtocol::AES256  then 32
+    in PrivacyProtocol::AES192C then 24
+    in PrivacyProtocol::AES256C then 32
     end
   end
 
   # Blumenthal key-localization extension (draft-blumenthal-aes-usm-04 3.1.2.1):
   # Kul' = Kul || H(Kul) || H(Kul || H(Kul)) || ... — each step hashes the whole
-  # accumulated key. (Cisco uses the alternative Reeder 3DESEDE chaining.)
+  # accumulated key. (Cisco uses the alternative Reeder chaining below.)
   private def extend_key(key : Bytes, needed : Int32) : Bytes
     io = IO::Memory.new
     io.write key
@@ -216,6 +232,21 @@ class SNMP::V3::Security
       @digest.reset
       @digest << io.to_slice
       io.write @digest.final
+    end
+    io.to_slice[0, needed]
+  end
+
+  # Reeder key-localization extension (draft-reeder-snmpv3-usm-3desede-00 2.1),
+  # used by Cisco for AES-192/256: run the password-to-key algorithm again with
+  # the previous localized output in place of the passphrase, localize the result
+  # with the same engine ID and append it, until there is enough key material.
+  private def extend_key_reeder(key : Bytes, needed : Int32) : Bytes
+    io = IO::Memory.new
+    io.write key
+    previous = key
+    while io.size < needed
+      previous = localize_key(passkey(previous))
+      io.write previous
     end
     io.to_slice[0, needed]
   end
@@ -233,14 +264,18 @@ class SNMP::V3::Security
   PASSKEY_EXPANSION_SIZE = 1 << 20
   PASSKEY_CHUNK_SIZE     = 64
 
-  def passkey(password)
+  def passkey(password : String) : Bytes
+    passkey(password.to_slice)
+  end
+
+  # :ditto:
+  def passkey(bytes : Bytes) : Bytes
     @digest.reset
 
     # Expand the password (a sequence of octets) to PASSKEY_EXPANSION_SIZE by
     # cycling through it, then hash the stream. Feed it in a single reused chunk
     # indexed cyclically, instead of allocating two Strings per iteration (the
     # old rotated/buffer concats) × 16384 iterations.
-    bytes = password.to_slice
     length = bytes.size
     buffer = Bytes.new(PASSKEY_CHUNK_SIZE)
     offset = 0
